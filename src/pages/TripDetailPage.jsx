@@ -88,7 +88,11 @@ export default function TripDetailPage() {
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue="budget" onValueChange={setActiveTab}>
+      <Tabs 
+        defaultValue="budget" 
+        onValueChange={setActiveTab}
+        label="Trip management tabs"
+      >
         <TabsList>
           <TabsTrigger value="budget">Budget</TabsTrigger>
           <TabsTrigger value="expenses">Expenses</TabsTrigger>
