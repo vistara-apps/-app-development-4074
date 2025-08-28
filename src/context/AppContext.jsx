@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useReducer, useEffect } from 'react'
+import React, { createContext, useContext, useReducer, useEffect, useState } from 'react'
+import { useToast } from './ToastContext'
 
 const AppContext = createContext()
 
@@ -12,17 +13,33 @@ const initialState = {
   trips: [],
   currentTrip: null,
   expenses: [],
-  budgetItems: []
+  budgetItems: [],
+  isLoading: false,
+  error: null
 }
 
 function appReducer(state, action) {
   switch (action.type) {
+    case 'SET_LOADING':
+      return {
+        ...state,
+        isLoading: action.payload
+      }
+      
+    case 'SET_ERROR':
+      return {
+        ...state,
+        error: action.payload
+      }
+      
     case 'LOAD_DATA':
       return {
         ...state,
         trips: action.payload.trips || [],
         expenses: action.payload.expenses || [],
-        budgetItems: action.payload.budgetItems || []
+        budgetItems: action.payload.budgetItems || [],
+        isLoading: false,
+        error: null
       }
 
     case 'ADD_TRIP':
@@ -37,7 +54,9 @@ function appReducer(state, action) {
       }
       return {
         ...state,
-        trips: updatedTrips
+        trips: updatedTrips,
+        isLoading: false,
+        error: null
       }
 
     case 'SET_CURRENT_TRIP':
@@ -57,7 +76,9 @@ function appReducer(state, action) {
       }
       return {
         ...state,
-        budgetItems: updatedBudgetItems
+        budgetItems: updatedBudgetItems,
+        isLoading: false,
+        error: null
       }
 
     case 'ADD_EXPENSE':
@@ -73,7 +94,9 @@ function appReducer(state, action) {
       }
       return {
         ...state,
-        expenses: updatedExpenses
+        expenses: updatedExpenses,
+        isLoading: false,
+        error: null
       }
 
     case 'UPDATE_EXPENSE':
@@ -87,7 +110,9 @@ function appReducer(state, action) {
       }
       return {
         ...state,
-        expenses: updatedExpensesList
+        expenses: updatedExpensesList,
+        isLoading: false,
+        error: null
       }
 
     case 'DELETE_EXPENSE':
@@ -97,7 +122,9 @@ function appReducer(state, action) {
       }
       return {
         ...state,
-        expenses: filteredExpenses
+        expenses: filteredExpenses,
+        isLoading: false,
+        error: null
       }
 
     default:
@@ -107,23 +134,89 @@ function appReducer(state, action) {
 
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(appReducer, initialState)
+  const [isInitialLoading, setIsInitialLoading] = useState(true)
+  const toast = useToast ? useToast() : null
+
+  // Enhanced dispatch with loading state and error handling
+  const asyncDispatch = async (action) => {
+    if (action.async) {
+      try {
+        dispatch({ type: 'SET_LOADING', payload: true })
+        
+        // Simulate API call delay
+        if (process.env.NODE_ENV === 'development') {
+          await new Promise(resolve => setTimeout(resolve, 500))
+        }
+        
+        const result = await action.payload
+        dispatch({ type: action.type, payload: result })
+        
+        // Show success toast if specified
+        if (action.successMessage && toast) {
+          toast.success(action.successMessage)
+        }
+        
+        return result
+      } catch (error) {
+        console.error(`Error in ${action.type}:`, error)
+        dispatch({ type: 'SET_ERROR', payload: error.message || 'An error occurred' })
+        
+        // Show error toast if specified
+        if (action.errorMessage && toast) {
+          toast.error(action.errorMessage || 'An error occurred')
+        }
+        
+        throw error
+      }
+    } else {
+      dispatch(action)
+      
+      // Show success toast if specified
+      if (action.successMessage && toast) {
+        toast.success(action.successMessage)
+      }
+    }
+  }
 
   useEffect(() => {
     // Load data from localStorage only in browser
-    if (typeof localStorage !== 'undefined') {
-      const trips = JSON.parse(localStorage.getItem('tripSplitterTrips') || '[]')
-      const expenses = JSON.parse(localStorage.getItem('tripSplitterExpenses') || '[]')
-      const budgetItems = JSON.parse(localStorage.getItem('tripSplitterBudgetItems') || '[]')
-      
-      dispatch({
-        type: 'LOAD_DATA',
-        payload: { trips, expenses, budgetItems }
-      })
+    const loadData = async () => {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const trips = JSON.parse(localStorage.getItem('tripSplitterTrips') || '[]')
+          const expenses = JSON.parse(localStorage.getItem('tripSplitterExpenses') || '[]')
+          const budgetItems = JSON.parse(localStorage.getItem('tripSplitterBudgetItems') || '[]')
+          
+          // Simulate loading delay in development
+          if (process.env.NODE_ENV === 'development') {
+            await new Promise(resolve => setTimeout(resolve, 800))
+          }
+          
+          dispatch({
+            type: 'LOAD_DATA',
+            payload: { trips, expenses, budgetItems }
+          })
+        }
+      } catch (error) {
+        console.error('Error loading data:', error)
+        dispatch({ 
+          type: 'SET_ERROR', 
+          payload: 'Failed to load your data. Please try refreshing the page.' 
+        })
+        
+        if (toast) {
+          toast.error('Failed to load your data. Please try refreshing the page.')
+        }
+      } finally {
+        setIsInitialLoading(false)
+      }
     }
-  }, [])
+    
+    loadData()
+  }, [toast])
 
   return (
-    <AppContext.Provider value={{ state, dispatch }}>
+    <AppContext.Provider value={{ state, dispatch: asyncDispatch, isInitialLoading }}>
       {children}
     </AppContext.Provider>
   )
